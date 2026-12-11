@@ -1,0 +1,17 @@
+_BASE_: Base-COCO-InstanceSegmentation.yaml
+MODEL:
+  META_ARCHITECTURE: "SegmentationDiffusionModel"
+  ENCODER:
+    NAME: "DeformableDetrEncoder"
+    LAYER: "MSDeformAttnTransformerEncoderLayer"
+  DECODER:
+    NAME: "SegmentationDiffusionDecoder"
+    LAYER: "DiffusionDecoderLayer"
+  LOSS:
+    NAME: "DiffusionCriterion"
+    MATCHER: "HungarianMatcher"
+DATASETS:
+  MAPPER: "COCODatasetMapper"
+SOLVER:
+  AMP:
+    ENABLED: False

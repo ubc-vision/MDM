@@ -1,0 +1,27 @@
+_BASE_: Base-VG-SceneGraphGeneration.yaml
+MODEL:
+  BACKBONE:
+    FREEZE_AT: 2
+  META_ARCHITECTURE: "SceneGraphDiffusion"
+  ENCODER:
+    NAME: "DeformableDetrEncoder"
+    LAYER: "MSDeformAttnTransformerEncoderLayer"
+  DECODER:
+    NAME: "SceneGraphDiffusionDecoder"
+    LAYER: "DiffusionDecoderLayer"
+    NUM_LAYERS: 6
+  LOSS:
+    NAME: "SceneGraphDiffusionCriterion"
+    MATCHER: "SGHungarianMatcher"
+SOLVER:
+  WEIGHT_DECAY: 0.0001
+DATASETS:
+  MAPPER: "SGDatasetMapperM2F"
+  VISUAL_GENOME:
+    PRETRAIN: False
+    FILTER_EMPTY_RELATIONS: True
+    FILTER_DUPLICATE_RELATIONS: True
+    FILTER_NON_OVERLAP: False
+SOLVER:
+  AMP:
+    ENABLED: False

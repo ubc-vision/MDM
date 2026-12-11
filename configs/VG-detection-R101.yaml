@@ -1,0 +1,23 @@
+_BASE_: Base-VG-SceneGraphGeneration.yaml
+MODEL:
+  META_ARCHITECTURE: "DetectionDiffusionModel"
+  ENCODER:
+    NAME: "DeformableDetrEncoder"
+    LAYER: "MSDeformAttnTransformerEncoderLayer"
+  DECODER:
+    NAME: "DetectionDiffusionDecoder"
+    LAYER: "DiffusionDecoderLayer"
+    NUM_LAYERS: 6
+  LOSS:
+    NAME: "DiffusionCriterion"
+    MATCHER: "HungarianMatcher"
+DATASETS:
+  MAPPER: "COCODatasetMapper"
+  VISUAL_GENOME:
+    PRETRAIN: True
+    FILTER_EMPTY_RELATIONS: False
+    FILTER_DUPLICATE_RELATIONS: False
+    FILTER_NON_OVERLAP: False
+SOLVER:
+  AMP:
+    ENABLED: False
