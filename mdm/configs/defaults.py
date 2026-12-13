@@ -1,5 +1,9 @@
+import os
 from detectron2.config import CfgNode as CN
 
+ZERO_SHOT_TRIPLETS = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'evaluation', 'datasets', 'vg', 'zeroshot_triplet.pytorch'
+)
 
 def add_diffusion_config(cfg):
     cfg.MODEL.DIFFUSION = CN()
@@ -125,7 +129,7 @@ def add_diffusion_config(cfg):
     cfg.DATASETS.VISUAL_GENOME.UNDERSAMPLE_PARAM = 1.5
     cfg.DATASETS.VISUAL_GENOME.OVERSAMPLE_PARAM = 0.07
     cfg.DATASETS.VISUAL_GENOME.REWEIGHT_RELATIONS = False
-    cfg.DATASETS.VISUAL_GENOME.ZERO_SHOT_TRIPLETS = '/home/skhandel/projects/aip-lsigal/skhandel/ModularDiffusionModels/modulardiffusionmodels/evaluation/datasets/vg/zeroshot_triplet.pytorch'
+    cfg.DATASETS.VISUAL_GENOME.ZERO_SHOT_TRIPLETS = ZERO_SHOT_TRIPLETS
     cfg.DATASETS.VISUAL_GENOME.USE_GT_BOX = False
 
     cfg.DATASETS.MSCOCO = CN()

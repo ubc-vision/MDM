@@ -12,11 +12,6 @@ MODEL:
     STRIDE_IN_1X1: False
     OUT_FEATURES: ["res2", "res3", "res4", "res5"]
 
-DATASETS:
-  MAPPER: "COCODatasetMapper"
-  TYPE: "MSCOCO"
-  TRAIN: ('coco_train_2017',)
-  TEST: ('coco_val_2017',)
 SOLVER:
   IMS_PER_BATCH: 16
   BASE_LR: 0.0001
@@ -37,11 +32,12 @@ SOLVER:
     ENABLED: True
 DATASETS:
   TYPE: "MSCOCO"
+  MAPPER: "COCODatasetMapper"
   TRAIN: ('coco_train_2017',)
   TEST: ('coco_val_2017',)
   MSCOCO:
-    DATAROOT: '/home/skhandel/projects/aip-lsigal/skhandel/datasets/MSCOCO/'
-    ANNOTATIONS: '/home/skhandel/projects/aip-lsigal/skhandel/datasets/MSCOCO/annotations/'
+    DATAROOT: '/path/to/MSCOCO/'
+    ANNOTATIONS: '/path/to/MSCOCO/annotations/'
 INPUT:
   IMAGE_SIZE: 1024
   MIN_SCALE: 0.1

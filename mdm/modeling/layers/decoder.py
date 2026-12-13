@@ -1621,6 +1621,21 @@ class SceneGraphDiffusionDecoder(DiffusionDecoderBase):
 
         return all_subject_boxes, all_subject_labels, all_object_boxes, all_object_labels, all_relation_labels
 
+    @staticmethod
+    def _assign_to_kept_boxes(boxes, scores, classes, keep, nms_thresh):
+        # Gives every box the position in keep of the kept box that NMS suppressed it with: the first kept box in NMS order of the same class
+        # that has a score at least as high and an IoU above the threshold. Kept boxes are assigned to themselves.
+        ious = pairwise_iou(boxes, boxes[keep])
+        same_class = classes.unsqueeze(1) == classes[keep].unsqueeze(0)
+        suppresses = same_class & (scores[keep].unsqueeze(0) >= scores.unsqueeze(1)) & (ious > nms_thresh)
+        assignment = suppresses.int().argmax(dim=1)
+
+        # A rounding difference in the IoU can leave a suppressed box without a match, use the closest kept box of its class
+        closest = torch.where(same_class, ious, torch.full_like(ious, -1.0)).argmax(dim=1)
+        assignment = torch.where(suppresses.any(dim=1), assignment, closest)
+        assignment[keep] = torch.arange(len(keep), device=keep.device)
+        return assignment
+
     def box_renewal(self, output):
         relation_subject_logits = torch.cat([x for x in output['relation_subject_logits']], dim=1)[0]
         relation_object_logits = torch.cat([x for x in output['relation_object_logits']], dim=1)[0]
@@ -1628,14 +1643,14 @@ class SceneGraphDiffusionDecoder(DiffusionDecoderBase):
         relation_object_boxes = torch.cat([x for x in output['relation_object_boxes']], dim=1)[0]
         relation_logits = torch.cat([x for x in output['relation_logits']], dim=1)[0]
 
-        logits_per_image_r = relation_logits.sigmoid()
-        logits_per_image_s = relation_subject_logits.sigmoid()
-        logits_per_image_o = relation_object_logits.sigmoid()
+        relation_probs = relation_logits.sigmoid()
+        subject_probs = relation_subject_logits.sigmoid()
+        object_probs = relation_object_logits.sigmoid()
 
-        # For each box we assign the best class or the second best if the best on is `no_object`.
-        scores_per_image_s, labels_per_image_s = logits_per_image_s.max(-1)
-        scores_per_image_o, labels_per_image_o = logits_per_image_o.max(-1)
-        scores_per_image_r, labels_per_image_r = logits_per_image_r.max(-1)
+        # Every box keeps only its best class
+        scores_per_image_s, labels_per_image_s = subject_probs.max(-1)
+        scores_per_image_o, labels_per_image_o = object_probs.max(-1)
+        scores_per_image_r, labels_per_image_r = relation_probs.max(-1)
 
         box_per_image_s = relation_subject_boxes
         box_per_image_o = relation_object_boxes
@@ -1645,15 +1660,7 @@ class SceneGraphDiffusionDecoder(DiffusionDecoderBase):
         image_scores = torch.cat([scores_per_image_s, scores_per_image_o])
         image_pred_classes = torch.cat([labels_per_image_s, labels_per_image_o])
         keep = batched_nms(image_boxes_xyxy.tensor, image_scores, image_pred_classes, self.test_nms_thresh)
-        keep_classes = image_pred_classes[keep]
-        ious = pairwise_iou(image_boxes_xyxy, image_boxes_xyxy[keep])
-        iou_assignments = torch.zeros_like(image_pred_classes)
-        for class_id in torch.unique(keep_classes):
-            curr_indices = torch.where(image_pred_classes == class_id)[0]
-            curr_keep_indices = torch.where(keep_classes == class_id)[0]
-            curr_ious = ious[curr_indices][:, curr_keep_indices]
-            curr_iou_assignment = curr_keep_indices[curr_ious.argmax(-1)]
-            iou_assignments[curr_indices] = curr_iou_assignment
+        iou_assignments = self._assign_to_kept_boxes(image_boxes_xyxy, image_scores, image_pred_classes, keep, self.test_nms_thresh)
 
         pred_boxes = image_boxes[keep]
         rel_pair_idx = torch.stack(torch.split(iou_assignments, labels_per_image_s.size(0)), 1)
@@ -1661,22 +1668,20 @@ class SceneGraphDiffusionDecoder(DiffusionDecoderBase):
 
         _, sorting_idx = torch.sort(triple_scores, descending=True)
         rel_pair_idx = rel_pair_idx[sorting_idx]
-        rel_class_prob = logits_per_image_r[sorting_idx]
-        sub_class_prob = logits_per_image_s[sorting_idx]
-        obj_class_prob = logits_per_image_o[sorting_idx]
+        sorted_relation_probs = relation_probs[sorting_idx]
+        sorted_subject_probs = subject_probs[sorting_idx]
+        sorted_object_probs = object_probs[sorting_idx]
         rel_labels = labels_per_image_r[sorting_idx]
 
+        # Keep the first (best scored) occurrence of every triplet, and no triplet whose subject and object are the same box
         triplets = torch.cat((rel_pair_idx, rel_labels.unsqueeze(-1)), -1)
-        keep_triplet = torch.zeros_like(rel_labels)
-
-        unique, idx, counts = torch.unique(triplets, dim=0, sorted=True, return_inverse=True, return_counts=True)
+        _, idx, counts = torch.unique(triplets, dim=0, sorted=True, return_inverse=True, return_counts=True)
         _, ind_sorted = torch.sort(idx, stable=True)
-        cum_sum = counts.cumsum(0)
-        cum_sum = torch.cat((torch.tensor([0], device=cum_sum.device), cum_sum[:-1]))
-        first_indices = ind_sorted[cum_sum]
-        keep_triplet[first_indices] = 1
+        first_indices = ind_sorted[counts.cumsum(0) - counts]
+        keep_triplet_mask = torch.zeros_like(rel_labels, dtype=torch.bool)
+        keep_triplet_mask[first_indices] = True
+        keep_triplet_mask &= rel_pair_idx[:, 0] != rel_pair_idx[:, 1]
 
-        keep_triplet_mask = keep_triplet == 1
         keep_indices = sorting_idx[keep_triplet_mask]
         selection_indices = keep_triplet_mask.nonzero().squeeze(-1)[:self.num_queries]
         if len(selection_indices) < self.num_queries:
@@ -1689,12 +1694,11 @@ class SceneGraphDiffusionDecoder(DiffusionDecoderBase):
         rel_pair_idx = rel_pair_idx[selection_indices]
         subject_boxes = pred_boxes[rel_pair_idx[:, 0]].unsqueeze(0)
         object_boxes = pred_boxes[rel_pair_idx[:, 1]].unsqueeze(0)
-        subject_logits = sub_class_prob[selection_indices].unsqueeze(0)
-        object_logits = obj_class_prob[selection_indices].unsqueeze(0)
-        relation_logits = rel_class_prob[selection_indices].unsqueeze(0)
+        selected_subject_probs = sorted_subject_probs[selection_indices].unsqueeze(0)
+        selected_object_probs = sorted_object_probs[selection_indices].unsqueeze(0)
+        selected_relation_probs = sorted_relation_probs[selection_indices].unsqueeze(0)
 
-        return subject_boxes, subject_logits, object_boxes, object_logits, relation_logits, keep_indices, selected_queries
-
+        return subject_boxes, selected_subject_probs, object_boxes, selected_object_probs, selected_relation_probs, keep_indices, selected_queries
 
 @DECODER_LAYER_REGISTRY.register()
 class DiffusionDecoderLayer(nn.Module):

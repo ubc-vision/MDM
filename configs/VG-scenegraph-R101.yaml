@@ -13,8 +13,6 @@ MODEL:
   LOSS:
     NAME: "SceneGraphDiffusionCriterion"
     MATCHER: "SGHungarianMatcher"
-SOLVER:
-  WEIGHT_DECAY: 0.0001
 DATASETS:
   MAPPER: "SGDatasetMapperM2F"
   VISUAL_GENOME:

@@ -15,11 +15,6 @@ MODEL:
     NUM_CLASSES: 150
     NUM_RELATION_CLASSES: 50
 
-DATASETS:
-  MAPPER: "COCODatasetMapper"
-  TYPE: "MSCOCO"
-  TRAIN: ('coco_train_2017',)
-  TEST: ('coco_val_2017',)
 SOLVER:
   IMS_PER_BATCH: 16
   BASE_LR: 0.0001
@@ -43,10 +38,11 @@ DATASETS:
   TRAIN: ('VG_train',)
   TEST: ('VG_val',)
   VISUAL_GENOME:
-    IMAGES: /datasets/VisualGenome/VG_100K/
-    MAPPING_DICTIONARY: /home/skhandel/projects/aip-lsigal/skhandel/datasets/VG/VG-SGG-dicts-with-attri.json
-    VG_ATTRIBUTE_H5: /home/skhandel/projects/aip-lsigal/skhandel/datasets/VG/VG-SGG-with-attri.h5
-    IMAGE_DATA: /home/skhandel/projects/aip-lsigal/skhandel/datasets/VG/image_data.json
+    IMAGES: /path/to/VG/VG_100K/
+    MAPPING_DICTIONARY: /path/to/VG/VG-SGG-dicts-with-attri.json
+    VG_ATTRIBUTE_H5: /path/to/VG/VG-SGG-with-attri.h5
+    IMAGE_DATA: /path/to/VG/image_data.json
+
 INPUT:
   IMAGE_SIZE: 1024
   MIN_SCALE: 0.1
